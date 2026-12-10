@@ -1,16 +1,23 @@
-import type { MemberRecord } from "../types";
 import { normalizeLooseText, normalizeSearch } from "./formatters";
 
+type SearchableMember = {
+  memberNumber: string;
+  name: string;
+  nickname: string;
+  phone?: string;
+  notes?: string;
+};
+
 export function getSearchRank(
-  member: MemberRecord,
+  member: SearchableMember,
   rawQuery: string,
   normalizedQuery = normalizeSearch(rawQuery)
 ): number {
   const number = normalizeSearch(member.memberNumber);
   const nickname = normalizeSearch(member.nickname);
   const name = normalizeSearch(member.name);
-  const phone = normalizeSearch(member.phone);
-  const notes = normalizeSearch(member.notes);
+  const phone = normalizeSearch(member.phone ?? "");
+  const notes = normalizeSearch(member.notes ?? "");
 
   if (number === normalizedQuery) return 0;
   if (nickname === normalizedQuery) return 1;
@@ -40,7 +47,7 @@ export function getSearchRank(
 }
 
 export function isExactMemberNumberMatch(
-  member: MemberRecord,
+  member: Pick<SearchableMember, "memberNumber">,
   normalizedQuery: string
 ): boolean {
   return Boolean(normalizedQuery) && normalizeSearch(member.memberNumber) === normalizedQuery;

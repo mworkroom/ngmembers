@@ -9,10 +9,16 @@ export const supabaseConfigError = getConfigError(
   supabasePublishableKey
 );
 
+// Keep the SDK's existing key so previously signed-in browsers retain their session.
+export const authStorageKey = supabaseConfigError
+  ? null
+  : `sb-${new URL(supabaseUrl!).hostname.split(".")[0]}-auth-token`;
+
 export const supabase = supabaseConfigError
   ? null
   : createClient<Database>(supabaseUrl!, supabasePublishableKey!, {
       auth: {
+        storageKey: authStorageKey!,
         autoRefreshToken: true,
         detectSessionInUrl: true,
         persistSession: true

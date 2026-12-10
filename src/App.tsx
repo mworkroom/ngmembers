@@ -5,12 +5,15 @@ import { Header } from "./components/Header";
 import { ManagementPanel } from "./components/ManagementPanel";
 import { MemberCard } from "./components/MemberCard";
 import { MemberEditor } from "./components/MemberEditor";
+import { OfflineMembers } from "./components/OfflineMembers";
 import { SearchBar } from "./components/SearchBar";
 import { Toast } from "./components/Toast";
 import { labels } from "./content/labels";
 import { useMembers } from "./hooks/useMembers";
 import { clearLegacyMemberStorage } from "./lib/legacyStorageCleanup";
 import { clearNewMemberDraft } from "./lib/newMemberDraft";
+import { writeOfflineMembers } from "./lib/offlineMembers";
+import { authStorageKey } from "./lib/supabase";
 import {
   clearMemberWorkContext,
   readMemberWorkContext,
@@ -38,13 +41,14 @@ import {
 type EditorMode = "new" | string | null;
 
 interface AppProps {
+  userId: string;
   email: string | null;
   onSignOut: () => Promise<void>;
 }
 
 type ConfirmState = { kind: "hide"; memberId: string } | null;
 
-export default function App({ email, onSignOut }: AppProps) {
+export default function App({ userId, email, onSignOut }: AppProps) {
   const [initialWorkContext] = useState(() => readMemberWorkContext());
   const [workContextReady, setWorkContextReady] = useState(
     initialWorkContext === null
@@ -62,6 +66,7 @@ export default function App({ email, onSignOut }: AppProps) {
     autoRefreshEnabled: editorMode === null && confirmState === null
   });
   const members = memberState.members;
+  const { networkUnavailable, refresh } = memberState;
 
   const relations = useMemo(() => buildRelationIndex(members), [members]);
   const issues = useMemo(
@@ -118,6 +123,18 @@ export default function App({ email, onSignOut }: AppProps) {
       ? relations.memberById.get(editorMode) ?? null
       : null;
   const writePending = memberState.pendingAction !== null;
+
+  useEffect(() => {
+    if (memberState.status === "ready" && !networkUnavailable) {
+      writeOfflineMembers(authStorageKey, userId, members, relations);
+    }
+  }, [memberState.status, members, networkUnavailable, relations, userId]);
+
+  useEffect(() => {
+    if (!networkUnavailable) return;
+    const timer = window.setInterval(() => void refresh(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [networkUnavailable, refresh]);
 
   useEffect(() => {
     document.documentElement.lang = "ko";
@@ -242,6 +259,8 @@ export default function App({ email, onSignOut }: AppProps) {
         : null
     );
   }, [filteredMembers, memberState.status, query]);
+
+  if (networkUnavailable) return <OfflineMembers onRetry={() => void refresh()} />;
 
   return (
     <main className="app-shell">

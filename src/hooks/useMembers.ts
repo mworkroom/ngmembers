@@ -33,6 +33,7 @@ export interface MembersState {
   members: MemberRecord[];
   status: MembersStatus;
   errorMessage: string | null;
+  networkUnavailable: boolean;
   isRefreshing: boolean;
   pendingAction: PendingMemberAction | null;
   retry: () => Promise<boolean>;
@@ -50,6 +51,7 @@ export function useMembers({ autoRefreshEnabled }: UseMembersOptions): MembersSt
   const [members, setMembers] = useState<MemberRecord[]>([]);
   const [status, setStatus] = useState<MembersStatus>("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [networkUnavailable, setNetworkUnavailable] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingMemberAction | null>(null);
   const mountedRef = useRef(false);
@@ -73,9 +75,11 @@ export function useMembers({ autoRefreshEnabled }: UseMembersOptions): MembersSt
       if (!mountedRef.current || requestId !== requestIdRef.current) return false;
       setMembers(nextMembers);
       setStatus("ready");
+      setNetworkUnavailable(false);
       return true;
     } catch (error) {
       if (!mountedRef.current || requestId !== requestIdRef.current) return false;
+      setNetworkUnavailable(error instanceof MemberRepositoryError && error.kind === "network");
       if (!preserveCurrent) {
         setMembers([]);
         setStatus("error");
@@ -91,6 +95,9 @@ export function useMembers({ autoRefreshEnabled }: UseMembersOptions): MembersSt
       }
     }
   }, []);
+
+  const retry = useCallback(() => load(false), [load]);
+  const refresh = useCallback(() => load(true), [load]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -120,6 +127,9 @@ export function useMembers({ autoRefreshEnabled }: UseMembersOptions): MembersSt
     operation: () => Promise<MemberRecord>,
     onSuccess: (member: MemberRecord) => void
   ): Promise<MemberMutationResult> => {
+    if (!navigator.onLine) {
+      return { ok: false, kind: "network", message: "인터넷에 연결한 뒤 다시 저장해주세요." };
+    }
     if (pendingRef.current) {
       return { ok: false, kind: "busy", message: "진행 중인 저장을 먼저 완료해주세요." };
     }
@@ -184,10 +194,11 @@ export function useMembers({ autoRefreshEnabled }: UseMembersOptions): MembersSt
     members,
     status,
     errorMessage,
+    networkUnavailable,
     isRefreshing,
     pendingAction,
-    retry: () => load(false),
-    refresh: () => load(true),
+    retry,
+    refresh,
     createMember,
     updateMember,
     hideMember

@@ -359,7 +359,7 @@ UUID primary key index를 사용하므로 깊은 OFFSET scan을 피한다. 현�
 ### 로그아웃과 권한 상실
 
 - member 배열, relation index, 열린 editor와 상세 카드 state 초기화
-- localStorage·IndexedDB·Cache Storage에 회원 row 저장 금지
+- localStorage·IndexedDB·Cache Storage에 전체 회원 row 저장 금지. 2026-12-11에 추가한 관리자 오프라인 조회는 [개발 로그의 제한된 목록](../devlog/2026-12-11.md)만 계정에 묶어 보관한다.
 - console, toast, error report에 row 전체나 CPF·전화번호 출력 금지
 
 ## 10. 쓰기 동작

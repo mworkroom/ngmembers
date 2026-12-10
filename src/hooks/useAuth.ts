@@ -1,5 +1,6 @@
-import type { Session } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clearOfflineMembers } from "../lib/offlineMembers";
 import { supabase, supabaseConfigError } from "../lib/supabase";
 
 export type AuthStatus =
@@ -18,9 +19,11 @@ interface WorkspaceAccessRow {
 
 export interface AuthState {
   status: AuthStatus;
+  userId: string | null;
   email: string | null;
   role: "admin" | null;
   message: string | null;
+  networkError: boolean;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   retry: () => void;
@@ -33,6 +36,7 @@ export function useAuth(): AuthState {
     "idle" | "checking" | "authorized" | "unauthorized" | "error"
   >("idle");
   const [message, setMessage] = useState<string | null>(supabaseConfigError);
+  const [networkError, setNetworkError] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
   const sessionUserIdRef = useRef<string | null>(null);
   const sessionUserId = session?.user.id ?? null;
@@ -44,10 +48,16 @@ export function useAuth(): AuthState {
     }
 
     let active = true;
+    let receivedAuthEvent = false;
 
     void supabase.auth.getSession().then(({ data, error }) => {
-      if (!active) return;
-      if (error) setMessage(error.message);
+      if (!active || receivedAuthEvent) return;
+      if (error) {
+        setMessage(error.message);
+        setNetworkError(isAuthRetryableFetchError(error));
+      } else if (!data.session) {
+        setNetworkError(false);
+      }
       sessionUserIdRef.current = data.session?.user.id ?? null;
       setSession(data.session);
       setSessionReady(true);
@@ -55,12 +65,15 @@ export function useAuth(): AuthState {
 
     const {
       data: { subscription }
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!active) return;
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (!active || event === "INITIAL_SESSION") return;
+      receivedAuthEvent = true;
       const nextUserId = nextSession?.user.id ?? null;
       if (sessionUserIdRef.current !== nextUserId) {
         setAccessStatus(nextSession ? "checking" : "idle");
+        setNetworkError(false);
       }
+      if (event === "SIGNED_OUT") clearOfflineMembers();
       sessionUserIdRef.current = nextUserId;
       setSession(nextSession);
       setSessionReady(true);
@@ -71,7 +84,7 @@ export function useAuth(): AuthState {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [retryToken]);
 
   useEffect(() => {
     if (!supabase || !sessionReady) return;
@@ -86,9 +99,10 @@ export function useAuth(): AuthState {
 
     void supabase
       .rpc("get_ngmembers_access")
-      .then(({ data, error }) => {
+      .then(({ data, error, status }) => {
         if (!active) return;
         if (error) {
+          setNetworkError(status === 0);
           setMessage(
             `워크스페이스 권한을 확인하지 못했습니다. ${error.message}`
           );
@@ -97,6 +111,7 @@ export function useAuth(): AuthState {
         }
 
         const row = (data as WorkspaceAccessRow[] | null)?.[0];
+        setNetworkError(false);
         setAccessStatus(
           row?.is_authorized && row.role === "admin"
             ? "authorized"
@@ -124,6 +139,7 @@ export function useAuth(): AuthState {
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
+    clearOfflineMembers();
     const { error } = await supabase.auth.signOut();
     if (error) {
       setMessage(error.message);
@@ -148,9 +164,11 @@ export function useAuth(): AuthState {
 
   return {
     status,
+    userId: sessionUserId,
     email: session?.user.email ?? null,
     role: status === "authorized" ? "admin" : null,
     message,
+    networkError,
     signInWithGoogle,
     signOut,
     retry

@@ -370,6 +370,56 @@ button {
   font-weight: 850;
 }
 
+.app-shell.offline-directory {
+  display: grid;
+  gap: 14px;
+  padding-top: max(18px, env(safe-area-inset-top));
+}
+
+.offline-directory h1 {
+  margin: 0;
+  font-size: 23px;
+}
+
+.offline-notice {
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+.offline-notice > div {
+  display: grid;
+  gap: 4px;
+}
+
+.offline-notice button {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.offline-search-hint {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.offline-member[open] .member-chevron {
+  transform: rotate(180deg);
+}
+
+.offline-affiliation {
+  margin: 0;
+}
+
+.offline-affiliation dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.offline-affiliation .relationship-label {
+  font-size: 14px;
+}
+
 .member-data-state {
   display: grid;
   min-height: 260px;

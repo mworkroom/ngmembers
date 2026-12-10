@@ -81,10 +81,11 @@ for (const sql of [migration, freshInstallRls]) {
 }
 
 const sourceFiles = walk(join(root, "src"));
+const allowedStoreModules = new Set(["src/lib/workContext.ts", "src/lib/offlineMembers.ts"]);
 for (const file of sourceFiles) {
   const content = readFileSync(file, "utf8");
   if (/localStorage\.setItem|indexedDB\.open|caches\.open/.test(content)) {
-    if (relative(file) !== "src/lib/workContext.ts") {
+    if (!allowedStoreModules.has(relative(file))) {
       failures.push(`회원 데이터 영속 저장 가능성이 있음: ${relative(file)}`);
     }
   }
